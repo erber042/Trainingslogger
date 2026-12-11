@@ -1,0 +1,6 @@
+{
+  "name": "Trainingslogger Android-Studio",
+  "description": "Verwandle deine Trainingslogger-HTML-Datei in ein schlüsselfertiges Android-App-Projekt mit nativer WebView-Bridge, Cloud-APK-Build und USB-Installationsanleitung.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

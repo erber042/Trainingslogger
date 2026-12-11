@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0C1324"/>
+      <stop offset="100%" stop-color="#04060F"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4DE3FF"/>
+      <stop offset="100%" stop-color="#8B7CFF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#4DE3FF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#4DE3FF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="240" r="220" fill="url(#glow)"/>
+  <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="#4DE3FF" stroke-opacity="0.28" stroke-width="8"/>
+  <path d="M276 92L136 276h98l-20 144 162-204h-100V92z" fill="url(#bolt)" stroke="#D9FAFF" stroke-width="10" stroke-linejoin="round"/>
+</svg>
