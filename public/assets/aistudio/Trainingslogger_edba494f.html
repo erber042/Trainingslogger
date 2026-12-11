@@ -278,6 +278,34 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
 .ex-hint{font-variant-numeric:tabular-nums;letter-spacing:.04em}
 .session-ex .card-head{flex-wrap:wrap}
 .ex-head-actions{display:flex;align-items:center;gap:.35rem;flex-shrink:0;margin-left:auto}
+.rest-slot:empty{display:none}
+.rest-banner{margin:.15rem 0 .25rem;padding:.7rem .85rem;border-radius:14px;position:relative;z-index:1;
+  border:1px solid rgba(77,227,255,.36);background:linear-gradient(110deg,rgba(77,227,255,.14),rgba(139,124,255,.08) 65%,rgba(5,11,23,.65));
+  display:flex;flex-direction:column;gap:.55rem;transition:border-color .2s,background .2s}
+.rest-banner.is-ready{border-color:rgba(55,230,160,.52);
+  background:linear-gradient(110deg,rgba(55,230,160,.18),rgba(77,227,255,.09) 65%,rgba(5,11,23,.68))}
+.rest-banner-top{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.rest-meta{display:flex;flex-direction:column;gap:.15rem;min-width:0}
+.rest-kicker{font-size:.62rem;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan);font-weight:600}
+.rest-banner.is-ready .rest-kicker{color:#7af0be}
+.rest-clock-row{display:flex;align-items:baseline;gap:.45rem;flex-wrap:wrap}
+.rest-clock{font-family:var(--font-display);font-size:1.45rem;font-weight:700;line-height:1;letter-spacing:.03em;
+  font-variant-numeric:tabular-nums;color:#eafcff}
+.rest-banner.is-ready .rest-clock{color:#b8fbe0}
+.rest-target{font-size:.76rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.rest-stop-btn{min-height:36px;padding:.38rem .78rem;border-radius:10px;border:1px solid rgba(125,200,255,.28);
+  background:rgba(5,11,23,.65);color:#d7ebff;font-size:.74rem;font-weight:600;letter-spacing:.04em;cursor:pointer;
+  transition:.16s;white-space:nowrap;flex-shrink:0}
+.rest-stop-btn:hover{border-color:rgba(77,227,255,.6);color:#ffffff;background:rgba(77,227,255,.16)}
+.rest-progress{height:5px;width:100%;border-radius:99px;background:rgba(125,200,255,.14);overflow:hidden}
+.rest-progress-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#4de3ff,#8b7cff);transition:width .35s ease}
+.rest-banner.is-ready .rest-progress-fill{background:linear-gradient(90deg,#37e6a0,#4de3ff)}
+.rest-presets{display:flex;flex-wrap:wrap;gap:.38rem;margin-top:.45rem}
+.rest-preset-btn{min-height:34px;padding:.28rem .65rem;border-radius:9px;border:1px solid rgba(125,200,255,.2);
+  background:rgba(5,11,23,.55);color:var(--muted);font-family:var(--font-display);font-size:.74rem;font-weight:600;
+  font-variant-numeric:tabular-nums;letter-spacing:.04em;cursor:pointer;transition:.16s}
+.rest-preset-btn:hover{border-color:rgba(77,227,255,.45);color:#e4f7ff}
+.rest-preset-btn.active{border-color:rgba(77,227,255,.65);background:rgba(77,227,255,.18);color:#eafcff}
 .ex-note{margin-top:.85rem;padding:.65rem .8rem;border-radius:12px;position:relative;z-index:1;
   border:1px solid rgba(77,227,255,.2);background:linear-gradient(90deg,rgba(77,227,255,.09),rgba(139,124,255,.04))}
 .ex-note-label{display:block;font-size:.56rem;letter-spacing:.2em;text-transform:uppercase;color:var(--cyan);margin-bottom:.25rem}
@@ -616,6 +644,8 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
   let wakeLock = null;
   let audioCtx = null;
   const TIMER_MAX_SECONDS = 3600;
+  const REST_DEFAULT_SECONDS = 120;
+  const REST_MAX_SECONDS = 300;
 
   /* ---------------- helpers ---------------- */
 
@@ -772,6 +802,50 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
     }
     if (navigator.vibrate) {
       try { navigator.vibrate([180, 90, 180, 90, 180]); } catch (err) { /* ignore */ }
+    }
+  }
+
+  function restTimeOf(ex) {
+    if (!ex || ex.restTime == null) return REST_DEFAULT_SECONDS;
+    return clampInt(ex.restTime, REST_DEFAULT_SECONDS, 0, REST_MAX_SECONDS);
+  }
+
+  function restElapsed(startedAt) {
+    if (!Number.isFinite(startedAt)) return 0;
+    return Math.max(0, Math.min(REST_MAX_SECONDS, Math.floor((Date.now() - startedAt) / 1000)));
+  }
+
+  function fmtRestLabel(seconds) {
+    const clean = clampInt(seconds, REST_DEFAULT_SECONDS, 0, REST_MAX_SECONDS);
+    return clean === 0 ? 'Aus' : fmtClock(clean);
+  }
+
+  function playRestAlert() {
+    const ctx = ensureAudioContext();
+    if (ctx) {
+      try {
+        const start = ctx.currentTime;
+        const freqs = [784, 988, 1175];
+        freqs.forEach((freq, i) => {
+          const oscillator = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const at = start + i * 0.22;
+          oscillator.type = 'sine';
+          oscillator.frequency.value = freq;
+          gain.gain.setValueAtTime(0.0001, at);
+          gain.gain.exponentialRampToValueAtTime(0.3, at + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.19);
+          oscillator.connect(gain);
+          gain.connect(ctx.destination);
+          oscillator.start(at);
+          oscillator.stop(at + 0.21);
+        });
+      } catch (err) {
+        /* ignore */
+      }
+    }
+    if (navigator.vibrate) {
+      try { navigator.vibrate([200, 90, 200]); } catch (err) { /* ignore */ }
     }
   }
 
@@ -1018,18 +1092,39 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
             timeMin: clampInt(ex.timeMin, 30, 0, 3600),
             timeMax: clampInt(ex.timeMax, 60, 0, 3600),
             targetTime,
+            restTime: ex.restTime == null ? REST_DEFAULT_SECONDS : clampInt(ex.restTime, REST_DEFAULT_SECONDS, 0, REST_MAX_SECONDS),
             completed: !!ex.completed,
             sets
           };
         })
         .filter((ex) => ex.sets.length > 0);
       if (!exercises.length) return null;
+      let restTimer = null;
+      if (parsed.restTimer && typeof parsed.restTimer === 'object') {
+        const rt = parsed.restTimer;
+        const targetEx = exercises.find((item) => item.exerciseId === rt.exerciseId && !item.completed);
+        const startedAt = Number(rt.startedAt);
+        const targetSeconds = clampInt(rt.targetSeconds, targetEx ? restTimeOf(targetEx) : REST_DEFAULT_SECONDS, 1, REST_MAX_SECONDS);
+        if (targetEx && Number.isFinite(startedAt) && startedAt > 0) {
+          const elapsed = restElapsed(startedAt);
+          if (elapsed < REST_MAX_SECONDS) {
+            restTimer = {
+              exerciseId: targetEx.exerciseId,
+              setIndex: clampInt(rt.setIndex, 0, 0, Math.max(0, targetEx.sets.length - 1)),
+              startedAt,
+              targetSeconds,
+              alerted: !!rt.alerted || elapsed >= targetSeconds
+            };
+          }
+        }
+      }
       return {
         id: typeof parsed.id === 'string' ? parsed.id : uid('s'),
         planId: typeof parsed.planId === 'string' ? parsed.planId : null,
         planName: String(parsed.planName || 'Training').slice(0, 60),
         startedAt: isValidDate(parsed.startedAt) ? parsed.startedAt : new Date().toISOString(),
-        exercises
+        exercises,
+        restTimer
       };
     } catch (err) {
       return null;
@@ -1093,6 +1188,9 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       timeMin = timeMax;
       timeMax = temp;
     }
+    const restTime = raw.restTime == null
+      ? REST_DEFAULT_SECONDS
+      : clampInt(raw.restTime, REST_DEFAULT_SECONDS, 0, REST_MAX_SECONDS);
 
     const lastSets = Array.isArray(raw.lastSets)
       ? raw.lastSets.slice(0, sets).map((set) => {
@@ -1121,6 +1219,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       targetTime,
       timeMin,
       timeMax,
+      restTime,
       defaultWeight: weightMode === 'none' ? 0 : clampWeightForMode(raw.defaultWeight, weightMode, 0),
       chartMetric: resolveChartMetric(raw.chartMetric, tracking, weightMode),
       lastSets,
@@ -1398,6 +1497,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
         <span class="chip">${ex.sets} Sätze</span>
         <span class="chip">Ziel ${targetLabel(ex)}</span>
         <span class="chip accent">${rangeLabel(ex)}</span>
+        <span class="chip">${restTimeOf(ex) > 0 ? `Pause ${fmtRestLabel(restTimeOf(ex))}` : 'Ohne Pause'}</span>
       </div>
       ${ex.comment ? `<p class="exercise-note">${esc(ex.comment)}</p>` : ''}
       <div class="card-foot">
@@ -1423,8 +1523,10 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       name: '', comment: '', tracking: 'reps', weightMode: 'added', timerMode: 'stopwatch', sets: 3,
       targetReps: 10, rangeMin: 8, rangeMax: 12,
       targetTime: 45, timeMin: 30, timeMax: 60,
+      restTime: REST_DEFAULT_SECONDS,
       defaultWeight: 0, chartMetric: 'weight_reps'
     };
+    const restSeconds = restTimeOf(ex);
     const timerMode = timerModeOf(ex);
     const tracking = trackingOf(ex);
     const mode = weightModeOf(ex);
@@ -1492,6 +1594,20 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
           <small class="field-hint" id="weightHint" ${mode === 'assistance' ? '' : 'hidden'}>Positiv eingeben, z. B. 20 kg. Wird als Unterstützungsgewicht gespeichert. Weniger Unterstützung = besser.</small>
         </div>
         <div class="field span-2">
+          <label for="exRestTime">Pausenzeit nach Satz (Sekunden)</label>
+          <input type="number" id="exRestTime" name="restTime" min="0" max="${REST_MAX_SECONDS}" step="15" inputmode="numeric" value="${restSeconds}">
+          <div class="rest-presets" role="group" aria-label="Pausenzeit-Schnellwahl">
+            ${[
+              { s: 60, label: '1:00' },
+              { s: 90, label: '1:30' },
+              { s: 120, label: '2:00' },
+              { s: 180, label: '3:00' },
+              { s: 300, label: '5:00' }
+            ].map((p) => `<button class="rest-preset-btn ${restSeconds === p.s ? 'active' : ''}" type="button" data-rest-preset="${p.s}">${p.label}</button>`).join('')}
+          </div>
+          <small class="field-hint" id="restHint">${restSeconds === 0 ? 'Deaktiviert (0 Sek.)' : `${fmtClock(restSeconds)} Min.`} · Standard: 2:00 Min., max. 5:00 Min. (0 = aus)</small>
+        </div>
+        <div class="field span-2">
           <label for="exComment">Trainingsanweisungen (optional)</label>
           <textarea id="exComment" name="comment" maxlength="500" rows="3" placeholder="z. B. Ellbogen nah am Körper, langsam ablassen …">${esc(ex.comment)}</textarea>
           <small class="field-hint">Wird beim Training unter den Sätzen angezeigt.</small>
@@ -1515,6 +1631,32 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
         const weightInput = $('#exWeight', backdrop);
         const weightLabel = $('#weightLabel', backdrop);
         const weightHint = $('#weightHint', backdrop);
+        const restInput = $('#exRestTime', backdrop);
+        const restHint = $('#restHint', backdrop);
+        const restPresetBtns = $$('[data-rest-preset]', backdrop);
+
+        const syncRestUI = () => {
+          const val = intOrNaN(restInput.value);
+          restPresetBtns.forEach((btn) => {
+            btn.classList.toggle('active', Number(btn.dataset.restPreset) === val);
+          });
+          if (!Number.isInteger(val) || val < 0 || val > REST_MAX_SECONDS) {
+            restHint.textContent = `Bitte Wert zwischen 0 und ${REST_MAX_SECONDS} Sekunden eingeben (max. 5:00 Min.).`;
+          } else if (val === 0) {
+            restHint.textContent = 'Deaktiviert (0 Sek.) · Standard: 2:00 Min., max. 5:00 Min.';
+          } else {
+            restHint.textContent = `${fmtClock(val)} Min. · Standard: 2:00 Min., max. 5:00 Min. (0 = aus)`;
+          }
+        };
+
+        restPresetBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            restInput.value = btn.dataset.restPreset;
+            syncRestUI();
+          });
+        });
+        restInput.addEventListener('input', syncRestUI);
+        syncRestUI();
 
         const syncMode = () => {
           const isTime = trackingSelect.value === 'time';
@@ -1569,6 +1711,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
                 targetTime: data.targetTime,
                 timeMin: data.timeMin,
                 timeMax: data.timeMax,
+                restTime: data.restTime,
                 defaultWeight: data.weightMode === 'none' ? 0 : data.defaultWeight,
                 chartMetric
               });
@@ -1606,6 +1749,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
                 targetTime: data.targetTime,
                 timeMin: data.timeMin,
                 timeMax: data.timeMax,
+                restTime: data.restTime,
                 defaultWeight: data.weightMode === 'none' ? 0 : data.defaultWeight,
                 chartMetric,
                 lastSets: [],
@@ -1657,6 +1801,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       targetTime: intOrNaN(data.get('targetTime')),
       timeMin: intOrNaN(data.get('timeMin')),
       timeMax: intOrNaN(data.get('timeMax')),
+      restTime: intOrNaN(data.get('restTime')),
       defaultWeight: weightMode === 'none'
         ? 0
         : (Number.isFinite(rawWeight)
@@ -1686,6 +1831,9 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       if (!Number.isInteger(data.rangeMin) || !Number.isInteger(data.rangeMax)) return 'Bitte gib einen gültigen Übungsbereich an.';
       if (data.rangeMin < 0 || data.rangeMax > 200) return 'Der Übungsbereich muss zwischen 0 und 200 liegen.';
       if (data.rangeMin > data.rangeMax) return 'Der Übungsbereich ist ungültig: „von“ darf nicht größer als „bis“ sein.';
+    }
+    if (!Number.isInteger(data.restTime) || data.restTime < 0 || data.restTime > REST_MAX_SECONDS) {
+      return `Die Pausenzeit muss zwischen 0 und ${REST_MAX_SECONDS} Sekunden liegen (max. 5 Min.).`;
     }
     if (data.weightMode !== 'none' && !Number.isFinite(data.defaultWeight)) return 'Bitte gib ein gültiges Startgewicht an.';
     if (data.weightMode === 'added' && (data.defaultWeight < 0 || data.defaultWeight > 1000)) return 'Das Startgewicht muss zwischen 0 und 1000 kg liegen.';
@@ -1720,8 +1868,12 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       plan.exerciseIds = plan.exerciseIds.filter((exId) => exId !== id);
     });
     if (session) {
+      if (session.restTimer && session.restTimer.exerciseId === id) {
+        session.restTimer = null;
+      }
       session.exercises = session.exercises.filter((item) => item.exerciseId !== id);
       if (!session.exercises.length) session = null;
+      stopTimerIntervalIfIdle();
       saveSession();
     }
     saveState();
@@ -2285,11 +2437,41 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
     </div>` : ''}`;
   }
 
+  function restTimerBannerHTML(ex) {
+    if (!session || !session.restTimer || session.restTimer.exerciseId !== ex.exerciseId || ex.completed) {
+      return '';
+    }
+    const rt = session.restTimer;
+    const elapsed = restElapsed(rt.startedAt);
+    const target = Math.max(1, Number(rt.targetSeconds) || REST_DEFAULT_SECONDS);
+    const reached = elapsed >= target;
+    const percent = Math.min(100, Math.round((elapsed / target) * 100));
+    const kicker = reached
+      ? `Pause erreicht · nach Satz ${rt.setIndex + 1}`
+      : `Pause nach Satz ${rt.setIndex + 1}`;
+    return `<div class="rest-banner ${reached ? 'is-ready' : ''}" role="status" aria-live="polite" data-rest-banner="${ex.exerciseId}">
+      <div class="rest-banner-top">
+        <div class="rest-meta">
+          <span class="rest-kicker" data-rest-kicker>${kicker}</span>
+          <div class="rest-clock-row">
+            <span class="rest-clock" data-rest-clock>${fmtClock(elapsed)}</span>
+            <span class="rest-target" data-rest-target>/ Ziel ${fmtClock(target)} · Max 5:00</span>
+          </div>
+        </div>
+        <button class="rest-stop-btn" type="button" data-action="stop-rest-timer" aria-label="Pausenzeit beenden">Beenden</button>
+      </div>
+      <div class="rest-progress" aria-hidden="true">
+        <div class="rest-progress-fill" data-rest-fill style="width:${percent}%"></div>
+      </div>
+    </div>`;
+  }
+
   function sessionExerciseHTML(ex, index) {
     const confirmed = ex.sets.filter((set) => set.confirmed).length;
     const canComplete = confirmed > 0;
     const mode = weightModeOf(ex);
-    const meta = `${ex.sets.length} Sätze · ${rangeLabel(ex)} · ${weightModeLabel(mode)}${timerModeOf(ex) === 'countdown' ? ' · Countdown' : ''}`;
+    const restSec = restTimeOf(ex);
+    const meta = `${ex.sets.length} Sätze · ${rangeLabel(ex)} · ${weightModeLabel(mode)}${restSec > 0 ? ` · Pause ${fmtRestLabel(restSec)}` : ''}${timerModeOf(ex) === 'countdown' ? ' · Countdown' : ''}`;
 
     return `<article class="glass card session-ex ${ex.completed ? 'is-complete' : ''}" data-exid="${ex.exerciseId}">
       <div class="card-head">
@@ -2307,6 +2489,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
           ${ex.completed ? `<button class="btn btn-ghost btn-sm" type="button" data-action="restart-exercise" data-id="${ex.exerciseId}">${ICONS.restart}<span>Neu starten</span></button>` : ''}
         </div>
       </div>
+      <div class="rest-slot" data-rest-slot="${ex.exerciseId}">${restTimerBannerHTML(ex)}</div>
       <div class="set-table ${mode === 'none' ? 'bodyweight' : ''}">
         ${ex.sets.map((set, setIndex) => setRowHTML(ex, set, setIndex)).join('')}
       </div>
@@ -2584,6 +2767,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       timeMin: ex.timeMin,
       timeMax: ex.timeMax,
       targetTime: ex.targetTime,
+      restTime: restTimeOf(ex),
       sets,
       completed: false
     };
@@ -2626,6 +2810,18 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
     sessionEx.timeMin = data.timeMin;
     sessionEx.timeMax = data.timeMax;
     sessionEx.targetTime = data.targetTime;
+    sessionEx.restTime = data.restTime;
+    if (session.restTimer && session.restTimer.exerciseId === sessionEx.exerciseId) {
+      if (data.restTime < 1) {
+        session.restTimer = null;
+        stopTimerIntervalIfIdle();
+      } else {
+        session.restTimer.targetSeconds = data.restTime;
+        if (restElapsed(session.restTimer.startedAt) < data.restTime) {
+          session.restTimer.alerted = false;
+        }
+      }
+    }
     if (timerModeChanged) clearExerciseTimers(sessionEx);
 
     let setCountChanged = false;
@@ -2694,7 +2890,8 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       planId: plan.id,
       planName: plan.name,
       startedAt: new Date().toISOString(),
-      exercises: exercises.map(createSessionExercise)
+      exercises: exercises.map(createSessionExercise),
+      restTimer: null
     };
     saveSession();
     renderAll();
@@ -2789,6 +2986,13 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
 
     set.confirmed = true;
     set.status = calcStatus(tracking === 'time' ? set.duration : set.reps, ex);
+
+    const hasRemainingSets = ex.sets.some((item) => !item.confirmed);
+    if (hasRemainingSets && restTimeOf(ex) > 0) {
+      startRestTimer(ex, index);
+    } else if (session && session.restTimer && session.restTimer.exerciseId === ex.exerciseId) {
+      stopRestTimer();
+    }
 
     saveSession();
     refreshSetRow(row, set);
@@ -2942,6 +3146,78 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
     }
   }
 
+  function hasActiveRestTimer() {
+    return !!(session && session.restTimer && Number.isFinite(session.restTimer.startedAt));
+  }
+
+  function renderRestSlot(exerciseId) {
+    if (!exerciseId) return;
+    const slot = document.querySelector(`[data-rest-slot="${CSS.escape(exerciseId)}"]`);
+    if (!slot) return;
+    const ex = getSessionExercise(exerciseId);
+    slot.innerHTML = ex ? restTimerBannerHTML(ex) : '';
+  }
+
+  function updateRestBannerLive() {
+    if (!hasActiveRestTimer()) return;
+    const rt = session.restTimer;
+    const banner = document.querySelector(`[data-rest-banner="${CSS.escape(rt.exerciseId)}"]`);
+    if (!banner) {
+      renderRestSlot(rt.exerciseId);
+      return;
+    }
+    const elapsed = restElapsed(rt.startedAt);
+    const target = Math.max(1, Number(rt.targetSeconds) || REST_DEFAULT_SECONDS);
+    const reached = elapsed >= target;
+    const percent = Math.min(100, Math.round((elapsed / target) * 100));
+    banner.classList.toggle('is-ready', reached);
+    const kickerEl = banner.querySelector('[data-rest-kicker]');
+    if (kickerEl) {
+      kickerEl.textContent = reached
+        ? `Pause erreicht · nach Satz ${rt.setIndex + 1}`
+        : `Pause nach Satz ${rt.setIndex + 1}`;
+    }
+    const clockEl = banner.querySelector('[data-rest-clock]');
+    if (clockEl) clockEl.textContent = fmtClock(elapsed);
+    const targetEl = banner.querySelector('[data-rest-target]');
+    if (targetEl) targetEl.textContent = `/ Ziel ${fmtClock(target)} · Max 5:00`;
+    const fillEl = banner.querySelector('[data-rest-fill]');
+    if (fillEl) fillEl.style.width = `${percent}%`;
+  }
+
+  function startRestTimer(ex, setIndex) {
+    if (!session || !ex || ex.completed) return;
+    const target = restTimeOf(ex);
+    if (target < 1) {
+      if (session.restTimer && session.restTimer.exerciseId === ex.exerciseId) stopRestTimer();
+      return;
+    }
+    ensureAudioContext();
+    const previousExId = session.restTimer ? session.restTimer.exerciseId : null;
+    session.restTimer = {
+      exerciseId: ex.exerciseId,
+      setIndex,
+      startedAt: Date.now(),
+      targetSeconds: target,
+      alerted: false
+    };
+    if (previousExId && previousExId !== ex.exerciseId) {
+      renderRestSlot(previousExId);
+    }
+    renderRestSlot(ex.exerciseId);
+    saveSession();
+    ensureTimerInterval();
+  }
+
+  function stopRestTimer() {
+    if (!session || !session.restTimer) return;
+    const exId = session.restTimer.exerciseId;
+    session.restTimer = null;
+    renderRestSlot(exId);
+    saveSession();
+    stopTimerIntervalIfIdle();
+  }
+
   function ensureTimerInterval() {
     if (timerIntervalId != null) return;
     timerIntervalId = setInterval(tickTimers, 1000);
@@ -2949,7 +3225,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
 
   function stopTimerIntervalIfIdle() {
     if (timerIntervalId == null) return;
-    if (findRunningTimer()) return;
+    if (findRunningTimer() || hasActiveRestTimer()) return;
     clearInterval(timerIntervalId);
     timerIntervalId = null;
   }
@@ -3002,6 +3278,31 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
         if (readout) readout.textContent = fmtClock(elapsed);
       });
     });
+
+    if (hasActiveRestTimer()) {
+      const rt = session.restTimer;
+      const targetEx = getSessionExercise(rt.exerciseId);
+      if (!targetEx || targetEx.completed) {
+        stopRestTimer();
+      } else {
+        const elapsed = restElapsed(rt.startedAt);
+        const target = Math.max(1, Number(rt.targetSeconds) || REST_DEFAULT_SECONDS);
+        if (!rt.alerted && elapsed >= target) {
+          rt.alerted = true;
+          playRestAlert();
+          saveSession();
+          toast(`Pausenzeit erreicht (${fmtClock(target)}).`);
+        }
+        if (elapsed >= REST_MAX_SECONDS) {
+          stopRestTimer();
+          toast('Pausenzeit beendet (5:00 Max.).');
+        } else {
+          active = true;
+          updateRestBannerLive();
+        }
+      }
+    }
+
     updateStopwatchDisplay();
     if (!active) stopTimerIntervalIfIdle();
   }
@@ -3023,6 +3324,9 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
     if (isCountdown && countdownSeconds < 1) {
       toast(`Bitte zuerst eine Countdown-Zeit für Satz ${index + 1} eintragen.`);
       return false;
+    }
+    if (session && session.restTimer && session.restTimer.exerciseId === ex.exerciseId) {
+      stopRestTimer();
     }
     const running = findRunningTimer();
     if (running && running.set !== set) {
@@ -3094,6 +3398,10 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
     ex.sets.forEach((set) => {
       if (set) delete set.timerStartedAt;
     });
+    if (session && session.restTimer && session.restTimer.exerciseId === ex.exerciseId) {
+      session.restTimer = null;
+      renderRestSlot(ex.exerciseId);
+    }
     if (stopwatch && stopwatch.exerciseId === ex.exerciseId) closeStopwatch();
     stopTimerIntervalIfIdle();
   }
@@ -3104,6 +3412,12 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       return;
     }
     session.exercises.forEach(clearExerciseTimers);
+    if (session.restTimer) {
+      const exId = session.restTimer.exerciseId;
+      session.restTimer = null;
+      renderRestSlot(exId);
+    }
+    stopTimerIntervalIfIdle();
   }
 
   function refreshExerciseCard(card) {
@@ -3516,6 +3830,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
       case 'move-plan': movePlan(id, actionEl.dataset.dir); break;
       case 'start-plan': startTraining(id); break;
       case 'confirm-set': confirmSet(actionEl); break;
+      case 'stop-rest-timer': stopRestTimer(); break;
       case 'toggle-timer': toggleTimer(actionEl); break;
       case 'open-stopwatch': event.preventDefault(); openStopwatchFromRow(actionEl); break;
       case 'complete-exercise': completeSessionExercise(id); break;
@@ -3626,7 +3941,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
     }
     bindEvents();
     renderAll();
-    if (findRunningTimer()) ensureTimerInterval();
+    if (findRunningTimer() || hasActiveRestTimer()) ensureTimerInterval();
   }
 
   init();
